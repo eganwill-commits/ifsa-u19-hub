@@ -129,13 +129,25 @@ async function scrapeList(url, division, discipline, defaultGender, defaultStatu
     // junior series stop. U12 carries no star rating at all.
     if (division !== 'U12' && stars !== 2 && stars !== 3) return;
 
-    const statusMatch = cardText.match(/\b(upcoming|drawn|completed|cancelled|scheduled|results_published)\b/i);
+    // The status sits beside the title block, not inside it, so climb until it
+    // appears, never past this card. IFSA also uses "scheduled" and "drawn" before
+    // a comp; the site only knows upcoming / completed / cancelled.
+    const STATUS_RE = /\b(upcoming|drawn|completed|cancelled|scheduled|results[_ ]published)\b/i;
+    let statusMatch = null;
+    for (let el = wrapper, i = 0; i < 4 && el.length && !statusMatch; i++, el = el.parent()) {
+      if (el.find('h4 a[href*="/event/"]').length > 1) break;
+      statusMatch = el.text().match(STATUS_RE);
+    }
+    const rawStatus = statusMatch ? statusMatch[0].toLowerCase() : null;
+    const status = !rawStatus ? null
+      : rawStatus === 'cancelled' ? 'cancelled'
+      : /^(completed|results)/.test(rawStatus) ? 'completed' : 'upcoming';
 
     out.push({
       name,
       href,
       stars,
-      status: (statusMatch && statusMatch[0].toLowerCase()) || defaultStatus || 'upcoming',
+      status: status || defaultStatus || 'upcoming',
       division,
       discipline,
       gender: defaultGender || inferGender(name + ' ' + cardText),

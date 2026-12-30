@@ -37,11 +37,14 @@ export default function HomePage() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
       const { data } = await supabase
         .from('ifsa_events')
         .select('id,name,start_date,end_date,venue_name,location_text,stars')
-        .gte('start_date', today)
+        .eq('hidden', false)
+        .neq('status', 'cancelled')
+        // Keep multi-day comps listed until their last day is over.
+        .or(`end_date.gte.${today},and(end_date.is.null,start_date.gte.${today})`)
         .order('start_date', { ascending: true })
         .limit(40);
       if (cancelled) return;

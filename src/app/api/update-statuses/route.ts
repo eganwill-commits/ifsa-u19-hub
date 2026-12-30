@@ -16,7 +16,7 @@ export async function POST() {
       .from("ifsa_events")
       .update({ status: "completed", updated_at: new Date().toISOString() })
       .lt("end_date", today)
-      .neq("status", "completed");
+      .not("status", "in", "(completed,cancelled)");
 
     // Mark completed if start_date was 4+ days ago and still upcoming (no end_date or end_date missing)
     const fourDaysAgo = new Date();
@@ -27,7 +27,7 @@ export async function POST() {
       .from("ifsa_events")
       .update({ status: "completed", updated_at: new Date().toISOString() })
       .lt("start_date", fourDaysAgoStr)
-      .neq("status", "completed")
+      .not("status", "in", "(completed,cancelled)")
       .or("end_date.is.null,end_date.gte." + today);
 
     return NextResponse.json({ ok: true, updated_by_end_date: count1, updated_by_start_date: count2 });

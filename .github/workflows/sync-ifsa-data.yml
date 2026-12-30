@@ -8,7 +8,7 @@ name: Sync IFSA data
 on:
   schedule:
     # Hourly. scripts/should-run.js turns most of these into a ~10s no-op: the
-    # full sync runs once a day (12 UTC) plus every hour while a comp is in
+    # full sync runs once the data is 20h old, plus every run while a comp is in
     # progress, so comp weekends update live without anyone editing this file.
     - cron: '17 * * * *'
   workflow_dispatch: {}

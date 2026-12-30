@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
 import Anthropic from "@anthropic-ai/sdk";
 import { compListCutoff, seasonOf } from "@/lib/season";
+import { registrationInfo, fmtRegTime } from "@/lib/registration";
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -100,7 +101,20 @@ export async function POST(req: Request) {
     }
     // Keep the prompt lean: finished comps only need what/where/when + results link.
     const events = [...comps.values()].map((c) => {
-      if (c.status !== "completed" && c.status !== "cancelled") return c;
+      if (c.status !== "completed" && c.status !== "cancelled") {
+        // Work out open/closed and Mountain Time here; the model gets both wrong
+        // when handed raw UTC timestamps.
+        const { registration_opens, registration_closes, ...rest } = c;
+        const reg = registrationInfo(registration_opens, registration_closes);
+        return {
+          ...rest,
+          registration: reg ? {
+            state: reg.state,
+            opens: fmtRegTime(reg.opens, "America/Denver"),
+            closes: fmtRegTime(reg.closes, "America/Denver"),
+          } : null,
+        };
+      }
       const { event_guide_url, registration_opens, registration_closes, venue_website, contact_email, ifsa_region, ifsa_url, ...slim } = c;
       return slim;
     });
@@ -126,9 +140,9 @@ Use the database data below for specific events, athletes, and rankings. For que
 
 Be conversational, helpful, and direct. If you don't know something specific, say so and point them to ifsafreeride.org.
 
-TODAY: ${today.toISOString().slice(0, 10)}. CURRENT SEASON: ${seasonOf(today)} (IFSA seasons run July-June and are named for the year they end).
+TODAY: ${today.toLocaleDateString("en-CA", { timeZone: "America/Denver" })}. CURRENT SEASON: ${seasonOf(today)} (IFSA seasons run July-June and are named for the year they end).
 RANKINGS: there is ONE current junior ranking series covering all regions (named in series_name below) — do not split it into "North American" vs "South American" rankings. Only quote rankings from the data below; never quote last season's standings as current.
-REGISTRATION: registration_opens / registration_closes are UTC timestamps; state them in Mountain Time and say registration happens on LiveHeats (link the event's liveheats_url). Athletes need active IFSA + regional memberships first.
+REGISTRATION: registration.state is already worked out (open / not_yet / closed) and its times are already Mountain Time; quote them as given, never recompute. When asked what is open, list only comps with state "open", every one of them. Give the final answer once, with no drafts or corrections. Say registration happens on LiveHeats (link the event's liveheats_url). Athletes need active IFSA + regional memberships first.
 SEASON RULES (2026-27 IFSA Athlete Series Rulebook — use these, not memory): divisions by age on Dec 31 (U12 ≤11, U15 12–14, U19 15–18); U12 earns no points. Season June 1–May 31. Points at max 4 regular-season comps; ranking = best 3 of those 4, JFC points added on top; max three 3★ per season. Points = table value by finish + 1 per athlete beaten (1st: 2★ 600, 3★ 1000, JFC 1250). Seeding = best 3 results in the last 52 weeks and decides entry. 2★ registration: 72h window, 50% by seed / 50% by timestamp (Northern, Rockies, Western Canada fill in-region first). 3★: Nov/Dec window, 90% by seed, last 10% three weeks out. JFC: invite by ranking, cut-off ~mid-March. FJWC: U19 only, by final ranking. Point people to the hub's /points page for details.
 LINKS: when you mention a specific event, link its event_guide_url, ifsa_url or liveheats_url where available. Keep answers short — this is a small chat panel on a phone.
 
